@@ -112,8 +112,9 @@ After any web code change: `npm run sync` (or the android/ios scripts) to copy i
 ### Exploration fog and minimap
 
 - **Fog over unexplored areas**: a dark translucent overlay covers places you haven't been. Your
-  current town or city (its OpenStreetMap boundary, via Nominatim) is revealed when the app
-  starts, plus a ~450 m corridor around everywhere you actually go (real GPS only). Progress is
+  home base (the town or city where you first opened the app, from its OpenStreetMap boundary
+  via Nominatim) is revealed once; after that, opening the app somewhere new only reveals the
+  ~450 m around you, plus a corridor around everywhere you actually go (real GPS only). Progress is
   saved on the device. Turn it on or off in ⚙ Settings (map view).
 - **Gap filling**: if tracking pauses (browser hidden, screen locked, no signal) and you reappear
   somewhere else, the likely road between the two points is revealed (gaps under 30 km).

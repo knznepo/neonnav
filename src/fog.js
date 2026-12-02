@@ -1,6 +1,8 @@
 // Exploration fog: everything you haven't been near is covered by a dark, translucent overlay.
-//  - Revealed: the town/city you're in (OpenStreetMap boundary via Nominatim) and a corridor
-//    around every place you've actually been (real GPS only, not demo drives).
+//  - Revealed: your home base (the town/city where you first opened the app, from its
+//    OpenStreetMap boundary via Nominatim) and a corridor around every place you've actually
+//    been (real GPS only, not demo drives). Opening the app somewhere new only reveals the
+//    small area around you, not that whole town.
 //  - Saved on this device, so the explored area grows over time.
 import union from '@turf/union';
 import difference from '@turf/difference';
@@ -11,7 +13,8 @@ import { dist } from './geo.js';
 
 const KEY = 'neonnav:explored';
 const ON_KEY = 'neonnav:fog';
-const TOWNS_KEY = 'neonnav:towns';
+const TOWNS_KEY = 'neonnav:towns'; // older versions: towns revealed (counts as having a base)
+const BASE_KEY = 'neonnav:base'; // { name, at }: the one-time home base reveal
 const REVEAL_KM = 0.45; // radius revealed around where you go
 const STEP_M = 200; // reveal again after moving this far
 const WORLD = polygon([[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]]);
@@ -82,8 +85,15 @@ export function revealAround(pos) {
   add(circle(pos, REVEAL_KM, { steps: 28, units: 'kilometers' }));
 }
 
-/** Reveal the town/city containing this position (once per town). */
-export async function revealTown(pos) {
+/** True once the home base has been revealed on this device. */
+export const hasHomeBase = () => !!read(BASE_KEY, null) || read(TOWNS_KEY, []).length > 0;
+
+/**
+ * First launch only: reveal the whole town/city you're in as your home base.
+ * Returns its name, or null if a base already exists (or no boundary was found).
+ */
+export async function revealHomeBase(pos) {
+  if (hasHomeBase()) return null;
   const u = new URL('https://nominatim.openstreetmap.org/reverse');
   u.searchParams.set('format', 'geojson');
   u.searchParams.set('lat', pos[1].toFixed(5));
@@ -91,24 +101,22 @@ export async function revealTown(pos) {
   u.searchParams.set('zoom', '10'); // city / municipality level
   u.searchParams.set('polygon_geojson', '1');
   u.searchParams.set('polygon_threshold', '0.0005'); // simplified outline, smaller download
+  let name = null;
   try {
     const res = await fetch(u);
     if (!res.ok) throw new Error('town lookup failed');
     const f = (await res.json()).features?.[0];
-    const id = f && `${f.properties.osm_type}${f.properties.osm_id}`;
-    const towns = read(TOWNS_KEY, []);
     if (f && /Polygon/.test(f.geometry?.type)) {
-      if (towns.includes(id)) return f.properties.name;
       add({ type: 'Feature', properties: {}, geometry: f.geometry });
-      write(TOWNS_KEY, [...towns, id]);
-      return f.properties.name;
+      name = f.properties.name || null;
+    } else {
+      add(circle(pos, 3, { steps: 48, units: 'kilometers' })); // no boundary: generous circle instead
     }
   } catch {
-    /* offline or no boundary: fall through */
+    add(circle(pos, 3, { steps: 48, units: 'kilometers' })); // offline: generous circle instead
   }
-  // no boundary available: reveal a generous circle instead
-  add(circle(pos, 3, { steps: 48, units: 'kilometers' }));
-  return null;
+  write(BASE_KEY, { name, at: Date.now() });
+  return name;
 }
 
 /** Reveal a corridor along a path (e.g. the likely road between two GPS fixes after a gap). */
@@ -135,5 +143,6 @@ export function resetExploration() {
   lastReveal = null;
   write(KEY, null);
   write(TOWNS_KEY, []);
+  write(BASE_KEY, null); // next launch sets a new home base
   changed();
 }

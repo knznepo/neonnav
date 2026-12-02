@@ -19,7 +19,7 @@ import { updateToll, guessAccount, tripKey, routeTollSegments } from './tolls.js
 import { saveBackup, importData } from './backup.js';
 import { track, analyticsEnabled, setAnalyticsEnabled } from './analytics.js';
 import { resetExploration } from './fog.js';
-import { fogData, onFogChange, revealAround, revealTown, revealPath, fogEnabled, setFogEnabled } from './fog.js';
+import { fogData, onFogChange, revealAround, revealHomeBase, revealPath, fogEnabled, setFogEnabled } from './fog.js';
 
 // Native GPS that keeps running with the screen off / app in background (used while navigating).
 const BgGeo = registerPlugin('BackgroundGeolocation');
@@ -329,12 +329,13 @@ function fillGap(prev, c, time, accuracy) {
     .catch(() => d < 2000 && revealPath([prev.coord, c]));
 }
 
-// Exploration fog: reveal your town once per session, then a corridor wherever you go.
-let townRevealed = false;
+// Exploration fog: the first launch ever reveals your home town (your base); after that, only
+// the small area around you and the roads you actually travel are uncovered.
+let baseChecked = false;
 function exploreAt(c) {
-  if (!townRevealed) {
-    townRevealed = true;
-    revealTown(c).then((name) => name && toast(`Exploring ${name}`, 2000));
+  if (!baseChecked) {
+    baseChecked = true;
+    revealHomeBase(c).then((name) => name && toast(`Home base: ${name}`, 2500));
   }
   revealAround(c);
 }
@@ -1424,8 +1425,9 @@ $('import-file').onchange = async (e) => {
   }
 };
 $('btn-reset-explore').onclick = () => {
-  if (!confirm('Reset your explored map? The fog will cover everything except your current town again.')) return;
+  if (!confirm('Reset your explored map? Everything is covered again, and the town you\'re in next time becomes your new home base.')) return;
   resetExploration();
+  baseChecked = false;
   toast('Explored map reset', 1500);
 };
 
